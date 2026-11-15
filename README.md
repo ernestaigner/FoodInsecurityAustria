@@ -27,8 +27,8 @@ FoodInsecurity/
 ├── data/                 survey data (never in git): data_expl.xlsx; imputation/ (stored imputations)
 ├── FIES/                 FIES calibration workbooks (template, FIES_<sample>.xlsx, calibrated FIES_<sample>c.xlsx)
 ├── distances/            walking distances by municipality (ortsliste.xls, walk_car.csv)
-├── tables/               manuscript_tables.docx, lund_appendix_all.docx, variable_overview.docx
-├── appendix/             additional tables and diagnostics for the technical appendix (rv1_appendix_additions.docx, plots)
+├── tables/               manuscript_tables_figures.docx (Tables 2 and 3, Figures 1-5)
+├── appendix/             technical_appendix_outputs.docx (all appendix tables and plots, A-E, table of contents), plots
 ├── figures/              figures of the article
 ├── html/                 renders
 └── archive/              old versions and outputs (before the move to git)

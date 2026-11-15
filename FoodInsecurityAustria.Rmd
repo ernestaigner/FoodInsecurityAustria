@@ -29,7 +29,8 @@ floating table of contents and folded code; figures are embedded from the saved 
 and the values shown in each figure are written to a csv next to it; tables with kable; version
 stamp (git commit) in the subtitle, code download and session info. Technical appendix ordered by
 topic (A survey and weights, B FIES, C regression tables, D imputation, E Results 4.2), as in the
-exported Word file.
+exported Word file. Word export: two files, the manuscript tables and figures, and the technical
+appendix with all tables and plots (sections A-E, table of contents).
 
 Fixes
  1. Rasch validation by mode: affirmative shares used the pooled n (346) for all
@@ -82,13 +83,13 @@ Added (section "Technical appendix")
  - Rasch validation tables by mode
  - Figure 5 among the respondents who were asked (n ~ 101)
  - sensitivity of Section 4.2 to the module omission: observed vs imputed shares, bounds
-All appendix additions are written to ../../appendix/.
+All appendix tables and plots are written to ../../appendix/technical_appendix_outputs.docx.
 -->
 
 This document produces all quantitative results of the article and of its technical appendix:
-Tables 2 and 3 (`../../tables/manuscript_tables.docx`), Figures 1-5 (`../../figures/`, each with a csv of the
-values shown), the numbers quoted in the text, and the appendix tables (`../../tables/lund_appendix_all.docx`,
-`../../appendix/`). Code is folded; use the *Code* buttons to show it. Rendering: see README.md.
+Tables 2 and 3 and Figures 1-5 (`../../tables/manuscript_tables_figures.docx`; figures also in `../../figures/`,
+each with a csv of the values shown), the numbers quoted in the text, and all tables and plots of the technical
+appendix (`../../appendix/technical_appendix_outputs.docx`). Code is folded; use the *Code* buttons to show it. Rendering: see README.md.
 
 # Setup
 
@@ -143,7 +144,7 @@ FILENAME <- file.path(DIR_DATA, "data_expl.xlsx")
 ## Word export helpers
 
 ```{r export}
-# Word export helpers (landscape document, formatted flextable, writer)
+# Word export helpers (landscape document, formatted flextable); the writer is in the chunk word-export
 new_landscape_doc <- function()
   read_docx() |>
     body_set_default_section(prop_section(
@@ -181,18 +182,6 @@ make_flextable <- function(tbl) {
   ft |> autofit() |> fit_to_width(max_width = 10.7)
 }
 
-# Single-file writer (used by manuscript export and the overview table).
-write_tables_to_word <- function(table_list, table_names,
-                                 output_path = "regression_tables.docx") {
-  doc <- new_landscape_doc()
-  for (i in seq_along(table_list)) {
-    doc <- doc |>
-      body_add_par(table_names[[i]], style = "heading 1") |>
-      body_add_flextable(make_flextable(table_list[[i]]))
-    if (i < length(table_list)) doc <- doc |> body_add_break()
-  }
-  print(doc, target = output_path); invisible(output_path)
-}
 ```
 
 # Data
@@ -350,6 +339,7 @@ Rasch model per sample (RM.weights), calibration and thresholds via the FAO Exce
 ```{r fies-report-helper}
 # Collects the FAO validation indicators, the item table and the probabilities per raw score
 # of one sample (numbers in brackets as in the FAO reporting template).
+fies_reports <- list()   # RV1: filled by the three FIES chunks, exported to appendix B.1
 fies_report <- function(dtfao, val, wb, prob_fies, items, n_no_hsize) {
   rc   <- which(abs(val$res.corr) > .4 & upper.tri(val$res.corr), arr.ind = TRUE)
   omit <- data.table(readWorkbook(wb, 1, rows = 6:14, cols = 3:4, colNames = FALSE))[is.na(X2), X1]
@@ -463,6 +453,7 @@ threshold_rs_s  <- prob_fies_gesamt[p_s  >= 0.5, min(rs)]
 
 # Validation report (FAO template)
 fies_rep <- fies_report(dtfao, AT_VAL, wb, prob_fies, tmp, n_no_hsize)
+fies_reports[[SAMPLE]] <- fies_rep
 kable(fies_rep$indicators, caption = paste("FIES validity indicators -", SAMPLE))
 kable(fies_rep$items, caption = paste("FIES items: Rasch parameters, fit and affirmative responses -", SAMPLE))
 kable(fies_rep$probabilities, caption = paste("Raw-score distribution and probabilities of food insecurity -", SAMPLE))
@@ -550,6 +541,7 @@ threshold_rs_s  <- prob_fies_online[p_s  >= 0.5, min(rs)]
 
 # Validation report (FAO template)
 fies_rep <- fies_report(dtfao, AT_VAL, wb, prob_fies, tmp, n_no_hsize)
+fies_reports[[SAMPLE]] <- fies_rep
 kable(fies_rep$indicators, caption = paste("FIES validity indicators -", SAMPLE))
 kable(fies_rep$items, caption = paste("FIES items: Rasch parameters, fit and affirmative responses -", SAMPLE))
 kable(fies_rep$probabilities, caption = paste("Raw-score distribution and probabilities of food insecurity -", SAMPLE))
@@ -637,6 +629,7 @@ threshold_rs_s  <- prob_fies_telefon[p_s  >= 0.5, min(rs)]
 
 # Validation report (FAO template)
 fies_rep <- fies_report(dtfao, AT_VAL, wb, prob_fies, tmp, n_no_hsize)
+fies_reports[[SAMPLE]] <- fies_rep
 kable(fies_rep$indicators, caption = paste("FIES validity indicators -", SAMPLE))
 kable(fies_rep$items, caption = paste("FIES items: Rasch parameters, fit and affirmative responses -", SAMPLE))
 kable(fies_rep$probabilities, caption = paste("Raw-score distribution and probabilities of food insecurity -", SAMPLE))
@@ -1334,7 +1327,7 @@ stopifnot(all(c("p_ms.gesamt","p_ms.telefon","p_ms.online") %in% names(dt)))
 `%||%` <- function(a, b) if (is.null(a) || length(a) == 0) b else a
 
 # p-value to 3 decimals; "<0.001" for very small. Bolding (p<.05) is applied
-# downstream in write_tables_to_word by parsing these cells.
+# downstream in make_flextable by parsing these cells.
 fmt_pval3 <- function(p) if (is.na(p)) "" else
   if (p < .001) "<0.001" else sprintf("%.3f", p)
 
@@ -1822,33 +1815,23 @@ combos <- list(
   list(mode = "online",  imp = TRUE),  list(mode = "online",  imp = FALSE),
   list(mode = "telefon", imp = TRUE),  list(mode = "telefon", imp = FALSE))
 
-# ---- One combined appendix file (all six mode x version sets, with N (NA)) --
-doc <- new_landscape_doc(); lund_out <- list(); first <- TRUE
+# ---- All six mode x version sets (with N (NA)); written to appendix C.1 in the chunk word-export
+lund_out <- list(); lund_lbl <- list()
 for (cb in combos) {
-  s <- build_mode_set(cb$mode, cb$imp)
-  lund_out[[paste0(cb$mode, tag_imp(cb$imp))]] <- s
-  caps <- list(
-    sprintf("Table 2. FI prevalence (Rasch moderate+severe) by individual/household correlate - %s, %s; unit: adults. PPC = percentage-point change [95%% CI] (Gaussian identity-link survey GLM, coef x100); IH = individual+household adjustment%s; net-of = IH + all motives + all social and provisioning items (adjusted association net of the other domains; not interpreted as mediation). Header rows: joint Wald p; level rows: pooled coefficient p; bold if p<.05.",
-            mode_title[[cb$mode]], tag_lbl(cb$imp),
-            if (cb$mode == "gesamt") " incl. survey method" else ""),
-    sprintf("Table 3. Motives, social and provisioning environments by household FI status - %s, %s; unit: adults. Food secure/insecure = weighted prevalence within FI group. PPC = percentage-point difference [95%% CI] (item regressed on FI status, coef x100); IH adjusts for individual/household factors; net-of = IH + all motives + all other social and provisioning items (outcome item excluded). Block subheadings: joint Wald test (D2) of the block's items as predictors of FI status under the same adjustment (direction differs from the item rows); bold if p<.05.",
-            mode_title[[cb$mode]], tag_lbl(cb$imp)),
-    sprintf("Table 4. Collinearity diagnostics - %s, %s. Adjusted GVIF^(1/2df) (= sqrt(VIF) for single-df terms), averaged across datasets; ~2.24 = VIF 5, ~3.16 = VIF 10. Full specification (IH + all motives + provisioning/social).",
-            mode_title[[cb$mode]], tag_lbl(cb$imp)))
-  if (!first) doc <- doc |> body_add_break()
-doc <- doc |> body_add_par(
-    sprintf("%s - %s (n = %d)", mode_title[[cb$mode]], tag_lbl(cb$imp), s$n),
-    style = "heading 1")
-tbls <- list(strip_internal(s$t2), s$t3, s$vif)
-  for (k in seq_along(tbls)) {
-    doc <- doc |> body_add_par(caps[[k]], style = "heading 2") |>
-                  body_add_flextable(make_flextable(tbls[[k]]))
-    if (k < length(tbls)) doc <- doc |> body_add_break()
-  }
-  first <- FALSE
+  key <- paste0(cb$mode, tag_imp(cb$imp))
+  s   <- build_mode_set(cb$mode, cb$imp)
+  lund_out[[key]] <- s
+  lund_lbl[[key]] <- list(
+    set  = sprintf("%s - %s (n = %d)", mode_title[[cb$mode]], tag_lbl(cb$imp), s$n),
+    caps = c(
+      sprintf("Table 2. FI prevalence (Rasch moderate+severe) by individual/household correlate - %s, %s; unit: adults. PPC = percentage-point change [95%% CI] (Gaussian identity-link survey GLM, coef x100); IH = individual+household adjustment%s; net-of = IH + all motives + all social and provisioning items (adjusted association net of the other domains; not interpreted as mediation). Header rows: joint Wald p; level rows: pooled coefficient p; bold if p<.05.",
+              mode_title[[cb$mode]], tag_lbl(cb$imp),
+              if (cb$mode == "gesamt") " incl. survey method" else ""),
+      sprintf("Table 3. Motives, social and provisioning environments by household FI status - %s, %s; unit: adults. Food secure/insecure = weighted prevalence within FI group. PPC = percentage-point difference [95%% CI] (item regressed on FI status, coef x100); IH adjusts for individual/household factors; net-of = IH + all motives + all other social and provisioning items (outcome item excluded). Block subheadings: joint Wald test (D2) of the block's items as predictors of FI status under the same adjustment (direction differs from the item rows); bold if p<.05.",
+              mode_title[[cb$mode]], tag_lbl(cb$imp)),
+      sprintf("Table 4. Collinearity diagnostics - %s, %s. Adjusted GVIF^(1/2df) (= sqrt(VIF) for single-df terms), averaged across datasets; ~2.24 = VIF 5, ~3.16 = VIF 10. Full specification (IH + all motives + provisioning/social).",
+              mode_title[[cb$mode]], tag_lbl(cb$imp))))
 }
-invisible(print(doc, target = file.path(DIR_TAB, "lund_appendix_all.docx")))
-message("Saved appendix to: ", file.path(DIR_TAB, "lund_appendix_all.docx"))
 
 # ---- Manuscript Tables 2 & 3 (gesamt, imputed; N (NA) stripped) -------------
 drop_na_col <- function(tbl) {
@@ -1860,13 +1843,7 @@ ms <- lund_out[["gesamt"]]   # gesamt, imputed = the manuscript set
 # RV1: survey method is adjusted for but not shown as a factor row (see appendix)
 ms_t2 <- as.data.table(ms$t2)
 if (!SHOW_MODE_ROW_IN_MS) ms_t2 <- ms_t2[.var != "ctrl_method"]
-write_tables_to_word(
-  table_list  = list(drop_na_col(strip_internal(ms_t2)), drop_na_col(ms$t3)),
-  table_names = list(
-    "Table 2: Prevalence (Rasch probability) of FI in total and with respect to individual/household factors.",
-    "Table 3: Prevalence of motives, social and food provisioning environments among individuals in food-secure and food-insecure households."),
-  output_path = file.path(DIR_TAB, "manuscript_tables.docx"))
-message("Saved manuscript to: ", file.path(DIR_TAB, "manuscript_tables.docx"))
+ms_t3 <- as.data.table(ms$t3)   # own objects: `ms` is reused in appendix E.2
 
 saveRDS(lund_out, file.path(DIR_APP, "lund_out.rds"))   # RV1: tables as R object, for checks
 
@@ -1881,7 +1858,7 @@ make_flextable(drop_na_col(strip_internal(ms_t2)))
 ## Table 3
 
 ```{r table-3}
-make_flextable(drop_na_col(ms$t3))
+make_flextable(drop_na_col(ms_t3))
 ```
 
 # Results 4.2: food-insecure households
@@ -1893,6 +1870,7 @@ Respondents in moderately or severely food-insecure households who received the 
 dt[, fies_mild_mod := md[match(dt$id, md$id), fies_mild_mod]]
 dt[, descr_sample := fies_mild_mod %in% c("moderate") & !is.na(f14)]
 dtl[, descr_sample := dt[match(dtl$id, dt$id), descr_sample]]
+figs <- list()   # RV1: Figures 1-5 for the Word export (file, size in inches, caption)
 
 # Household composition (for Figure 1: multi-person households)
 invisible(add_hhcomp(md))
@@ -2053,6 +2031,7 @@ fig <- ggplot(plotdat, aes(x = value, y = metric)) +
 TITLE <- "fig1_intrahousehold"
 PATH  <- file.path(DIR_FIG, paste0(TITLE, ".png"))
 ggsave(PATH, fig, dpi = 300, width = 6, height = 3)
+figs[[TITLE]] <- list(img = PATH, width = 6, height = 3, caption = knitr::opts_current$get("fig.cap"))
 fwrite(plotdat[, .(group, metric, value, ci_low, ci_high, n_sum, n_tot)], sub("png$", "csv", PATH))   # values shown in the figure
 # system(paste0("osascript -e 'set the clipboard to (read (POSIX file \"", PATH, "\") as JPEG picture)'"))
 knitr::include_graphics(PATH, dpi = 300)
@@ -2201,6 +2180,7 @@ fig <- ggplot(tab_f22, aes(x = pct, y = "", fill = category)) +
 TITLE <- "fig2_social_contact"
 PATH  <- file.path(DIR_FIG, paste0(TITLE, ".png"))
 ggsave(PATH, fig, dpi = 300, width = 6, height = 1.75)
+figs[[TITLE]] <- list(img = PATH, width = 6, height = 1.75, caption = knitr::opts_current$get("fig.cap"))
 fwrite(tab_f22[, .(category, pct, ci_low, ci_high, n)], sub("png$", "csv", PATH))   # values shown in the figure
 # system(paste0("osascript -e 'set the clipboard to (read (POSIX file \"", PATH, "\") as JPEG picture)'"))
 knitr::include_graphics(PATH, dpi = 300)
@@ -2253,6 +2233,7 @@ fig <- ggplot(tab_f23, aes(x = pct, y = "", fill = category)) +
 TITLE <- "fig3_perceived_participation"
 PATH  <- file.path(DIR_FIG, paste0(TITLE, ".png"))
 ggsave(PATH, fig, dpi = 300, width = 6, height = 1.75)
+figs[[TITLE]] <- list(img = PATH, width = 6, height = 1.75, caption = knitr::opts_current$get("fig.cap"))
 fwrite(tab_f23[, .(category, pct, ci_low, ci_high, n)], sub("png$", "csv", PATH))   # values shown in the figure
 # system(paste0("osascript -e 'set the clipboard to (read (POSIX file \"", PATH, "\") as JPEG picture)'"))
 knitr::include_graphics(PATH, dpi = 300)
@@ -2388,6 +2369,7 @@ fig <- ggplot(d_reasons, aes(y = qlb, x = value)) +
 TITLE <- "fig4_reasons"
 PATH  <- file.path(DIR_FIG, paste0(TITLE, ".png"))
 ggsave(PATH, fig, dpi = 300, width = 6, height = 4)
+figs[[TITLE]] <- list(img = PATH, width = 6, height = 4, caption = knitr::opts_current$get("fig.cap"))
 fwrite(d_reasons[, .(question, qlb, value, ci_low, ci_high, n, total_n)], sub("png$", "csv", PATH))   # values shown in the figure
 # system(paste0("osascript -e 'set the clipboard to (read (POSIX file \"", PATH, "\") as JPEG picture)'"))
 knitr::include_graphics(PATH, dpi = 300)
@@ -2547,6 +2529,7 @@ fig <- ggplot(tab, aes(y = qlb, x = value, fill = itgroup)) +
 TITLE <- "fig5_enabling_factors"
 PATH  <- file.path(DIR_FIG, paste0(TITLE, ".png"))
 ggsave(PATH, fig, dpi = 300, width = 7, height = 5)
+figs[[TITLE]] <- list(img = PATH, width = 7, height = 5, caption = knitr::opts_current$get("fig.cap"))
 fwrite(tab[, .(itgroup, qlb, value, ci_low, ci_high, N, n_base)], sub("png$", "csv", PATH))   # values shown in the figure
 # system(paste0("osascript -e 'set the clipboard to (read (POSIX file \"", PATH, "\") as JPEG picture)'"))
 knitr::include_graphics(PATH, dpi = 300)
@@ -2557,9 +2540,8 @@ Base: all `r n_fi` FI-module respondents; the question was shown to the `r n_ask
 # Technical appendix
 
 Outputs for the technical appendix, ordered by topic. Each subsection names the review point it answers.
-The tables are shown here and written to `../../appendix/rv1_appendix_additions.docx` (headings A-E as below);
-the regression tables of section C are written by the chunk `lund-export` (Results 4.1) to
-`../../tables/lund_appendix_all.docx`.
+The tables and plots are shown here and written, together with the regression tables of C.1 and the FIES
+reports of B.1, to `../../appendix/technical_appendix_outputs.docx` (chunk `word-export`, headings A-E as below).
 
 ## A. Survey, sample and weights
 
@@ -2612,7 +2594,7 @@ kable(comp_by_mode, caption = "Sample composition by survey mode (%; unweighted,
 ```{r lund-overview}
 # One-row-per-variable descriptive overview (unweighted, pre-imputation) on the
 # gesamt analytic frame. Numeric / binary variables get mean/median/SD/min/max;
-# factors get N, NA, and a level-count summary. Written to its own Word file.
+# factors get N, NA, and a level-count summary.
 var_overview <- function(data, vars) {
   rbindlist(lapply(vars, function(v) {
     x <- data[[v]]; n <- sum(!is.na(x)); na <- sum(is.na(x))
@@ -2641,11 +2623,6 @@ ov_vars <- c("p_ms", "ih_dem_age", "ih_dem_agebr", "ih_dem_gender",
              "ih_lc_hhcomp", "ih_lc_urban", "ih_lc_health",
              CANDIDATES, PROVISIONING, SOCIAL, "fp_child")
 overview_table <- var_overview(ov_data, intersect(ov_vars, names(ov_data)))
-
-write_tables_to_word(
-  table_list  = list(overview_table),
-  table_names = list("Table 1. Variable overview (gesamt analytic sample, unweighted, pre-imputation). Numeric/binary variables: mean/median/SD/min/max; binary indicators are coded 0/1 so the mean is the prevalence. Factors: N, NA and level counts."),
-  output_path = file.path(DIR_TAB, "variable_overview.docx"))
 
 kable(overview_table, caption = "Variable overview (full analytic sample, unweighted, before imputation)")
 ```
@@ -3191,44 +3168,125 @@ kable(module_sens, caption = sprintf("Section 4.2 shares (weighted %%): observed
 Largest difference between observed and imputed shares: **`r max_diff`** percentage points.
 
 
-## Export
+# Word export
 
-```{r rv1-export}
-rv1_tables <- c(
-  list("A.1 Raking targets (weighted margins of the full sample, n = 2004)" = rake_targets,
-       "A.1 Weights by survey mode: effective sample sizes and weighted mode shares" = w_diag,
-       "A.1 Sample composition by survey mode (%; unweighted, base weight, raked weight)" = comp_by_mode,
-       "A.3 FI-specific module: eligible and missed respondents by survey mode" = module_cov,
-       "A.3 FI-specific module: characteristics and Table 3 items by survey mode; moderate/severe phone respondents without the module" = module_compare,
-       "B.1 Rasch validation by sample" = rasch_summary),
-  setNames(rasch_tabs, paste0("B.1 Rasch item parameters and fit - ", mode_title[tolower(names(rasch_tabs))],
-                              " (shares relative to the mode-specific validation sample)")),
-  list("B.2 Excluded respondents by survey mode (incomplete FIES or missing household size)" = fies_missing_by_mode,
-       "B.2 Missing FIES responses by item and survey mode" = fies_item_missing,
-       "B.2 Excluded vs retained respondents (base-weighted %, design-based chi-square)" = excl_compare,
-       "B.3 Pooled and mode-specific prevalence with 95% CI by unit: adults, households, total population (pooled calibration)" = prev_ci,
-       "B.3 Sensitivity of the pooled prevalence (moderate+severe, %)" = sens,
-       "B.4 Mode difference (online vs phone), PPC [95% CI] (Table 2 specification)" = strip_internal(mode_rows),
-       "B.4 IH-adjusted gradients estimated separately by survey mode" = grad,
-       "C.2 Tetrachoric correlations of social and provisioning items (base weight)" = tc_tab,
-       "D.1 Imputation: missingness and method per variable" =
-         imp_info[n_missing > 0, .(variable = label, n_missing, `missing %`, method)],
-       "D.2 Missing values of the imputed covariates by survey mode" = mis_mode,
-       "D.2 Respondents with at least one missing covariate vs complete respondents" = mis_compare,
-       "D.3 Imputation: convergence (R-hat)" = rhat,
-       "D.4 Imputation: number of imputations needed (von Hippel 2020)" = imp_check,
-       "D.5 Imputation: observed vs imputed values" = imp_cmp,
-       "E.1 Figure 5 among the respondents who were asked (wish to change the diet)" = fig5_101_tab,
-       "E.2 Section 4.2 shares: observed vs imputed for the respondents without the FI-specific module, and bounds" = module_sens))
+Two Word files: the manuscript tables and figures (`../../tables/manuscript_tables_figures.docx`) and all tables
+and plots of the technical appendix (`../../appendix/technical_appendix_outputs.docx`, sections A-E). Both start
+with a table of contents, which Word fills when the fields are updated (it asks when the file is opened).
 
-doc <- new_landscape_doc()
-for (k in seq_along(rv1_tables)) {
-  doc <- doc |> body_add_par(names(rv1_tables)[k], style = "heading 2") |>
-    body_add_flextable(make_flextable(rv1_tables[[k]]))
-  if (k < length(rv1_tables)) doc <- doc |> body_add_break()
+```{r word-export}
+# One writer for both files. Item: headings h1, h2 (h3 optional), caption, and a table (x) or an
+# image (img, width and height in inches). Each new h2 starts on a new page.
+write_word <- function(items, path) {
+  doc  <- new_landscape_doc() |> body_add_toc(level = 2)
+  prev <- list()
+  for (it in items) {
+    new_h1 <- !identical(it$h1, prev$h1)
+    new_h2 <- new_h1 || !identical(it$h2, prev$h2)
+    new_h3 <- !is.null(it$h3) && (new_h2 || !identical(it$h3, prev$h3))
+    if (new_h2) doc <- body_add_break(doc)
+    if (new_h1) doc <- body_add_par(doc, it$h1, style = "heading 1")
+    if (new_h2) doc <- body_add_par(doc, it$h2, style = "heading 2")
+    if (new_h3) doc <- body_add_par(doc, it$h3, style = "heading 3")
+    if (!is.null(it$caption)) doc <- body_add_fpar(doc, fpar(ftext(it$caption, fp_text(bold = TRUE))))
+    doc <- if (!is.null(it$x)) body_add_flextable(doc, make_flextable(it$x))
+           else body_add_img(doc, it$img, width = it$width, height = it$height)
+    prev <- it
+  }
+  print(doc, target = path)
+  message("Saved: ", path)
 }
-invisible(print(doc, target = file.path(DIR_APP, "rv1_appendix_additions.docx")))
-message("Saved to: ", file.path(DIR_APP, "rv1_appendix_additions.docx"))
+
+# ---- Manuscript: Tables 2 and 3, Figures 1-5 ---------------------------------------
+ms_items <- c(
+  list(list(h1 = "Tables", x = drop_na_col(strip_internal(ms_t2)),
+            h2 = "Table 2: Prevalence (Rasch probability) of FI in total and with respect to individual/household factors."),
+       list(h1 = "Tables", x = drop_na_col(ms_t3),
+            h2 = "Table 3: Prevalence of motives, social and food provisioning environments among individuals in food-secure and food-insecure households.")),
+  lapply(names(figs), function(k)
+    c(list(h1 = "Figures", h2 = if (is.null(figs[[k]]$caption)) k else figs[[k]]$caption),
+      figs[[k]][c("img", "width", "height")])))
+write_word(ms_items, file.path(DIR_TAB, "manuscript_tables_figures.docx"))
+
+# ---- Technical appendix: sections A-E ----------------------------------------------
+app_titles <- c(
+  A = "A. Survey, sample and weights",
+  A.1 = "A.1 Sample composition and weights by mode", A.2 = "A.2 Variable overview",
+  A.3 = "A.3 FI-specific module coverage (programming error)",
+  B = "B. FIES: validation and prevalence",
+  B.1 = "B.1 Rasch validation by sample", B.2 = "B.2 Missing FIES items and the 180 exclusions",
+  B.3 = "B.3 Prevalence and sensitivity of the pooled estimate", B.4 = "B.4 Survey mode",
+  C = "C. Regression analysis (Tables 2 and 3)",
+  C.1 = "C.1 Tables by sample and with complete cases", C.2 = "C.2 Pairwise correlations of social and provisioning items",
+  D = "D. Multiple imputation",
+  D.1 = "D.1 Imputation model and settings", D.2 = "D.2 Missingness of the imputed covariates",
+  D.3 = "D.3 Convergence", D.4 = "D.4 Number of imputations", D.5 = "D.5 Observed vs imputed values",
+  E = "E. Results 4.2",
+  E.1 = "E.1 Figure 5 among the respondents who were asked",
+  E.2 = "E.2 Sensitivity of Section 4.2 to the module omission")
+app_item <- function(sec, caption, x = NULL, img = NULL, width = NULL, height = NULL, h3 = NULL)
+  list(h1 = app_titles[[substr(sec, 1, 1)]], h2 = app_titles[[sec]], h3 = h3, caption = caption,
+       x = x, img = img, width = width, height = height)
+
+# B.1: FAO validation report per sample
+b1_items <- unlist(lapply(names(fies_reports), function(m) {
+  smp <- mode_title[[tolower(m)]]; r <- fies_reports[[m]]
+  list(app_item("B.1", "FIES validity indicators (FAO reporting template)", r$indicators, h3 = smp),
+       app_item("B.1", "FIES items: Rasch parameters, fit, affirmative and missing responses (shares relative to the validation sample)",
+                r$items, h3 = smp),
+       app_item("B.1", "Raw-score distribution and probabilities of food insecurity", r$probabilities, h3 = smp))
+}), recursive = FALSE)
+
+# C.1: Tables 2, 3 and 4 for all six sample x version sets
+c1_items <- unlist(lapply(names(lund_out), function(k) {
+  s <- lund_out[[k]]
+  Map(function(cap, x) app_item("C.1", cap, x, h3 = lund_lbl[[k]]$set),
+      lund_lbl[[k]]$caps, list(strip_internal(s$t2), s$t3, s$vif))
+}), recursive = FALSE)
+
+# D.3: trace plots (2000 x 2400 px) and R-hat
+trace_files <- list.files(DIR_APP, "^imputation_traceplots_.*[.]png$", full.names = TRUE)
+d3_items <- c(
+  lapply(seq_along(trace_files), function(i) app_item("D.3",
+    sprintf("Trace plots of the chain means and standard deviations, full sample (%d of %d)", i, length(trace_files)),
+    img = trace_files[i], width = 5.8, height = 7)),
+  list(app_item("D.3", "R-hat of the imputation chains per imputed variable and sample; dashed line: 1.1",
+                img = file.path(DIR_APP, "imputation_rhat.png"), width = 8, height = 6),
+       app_item("D.3", "Imputation: convergence (R-hat)", rhat)))
+
+app_items <- c(
+  list(app_item("A.1", "Raking targets (weighted margins of the full sample, n = 2004)", rake_targets),
+       app_item("A.1", "Weights by survey mode: effective sample sizes and weighted mode shares", w_diag),
+       app_item("A.1", "Sample composition by survey mode (%; unweighted, base weight, raked weight)", comp_by_mode),
+       app_item("A.2", "Variable overview (full analytic sample, unweighted, before imputation). Numeric/binary variables: mean/median/SD/min/max; binary indicators are coded 0/1, so the mean is the prevalence. Factors: N, NA and level counts.",
+                overview_table),
+       app_item("A.3", "FI-specific module: eligible and missed respondents by survey mode", module_cov),
+       app_item("A.3", "FI-specific module: characteristics and Table 3 items by survey mode; moderate/severe phone respondents without the module",
+                module_compare),
+       app_item("B.1", "Rasch validation by sample", rasch_summary)),
+  b1_items,
+  list(app_item("B.2", "Excluded respondents by survey mode (incomplete FIES or missing household size)", fies_missing_by_mode),
+       app_item("B.2", "Missing FIES responses by item and survey mode", fies_item_missing),
+       app_item("B.2", "Excluded vs retained respondents (base-weighted %, design-based chi-square)", excl_compare),
+       app_item("B.3", "Pooled and mode-specific prevalence with 95% CI by unit: adults, households, total population (pooled calibration)", prev_ci),
+       app_item("B.3", "Sensitivity of the pooled prevalence (moderate+severe, %)", sens),
+       app_item("B.4", "Mode difference (online vs phone), PPC [95% CI] (Table 2 specification)", strip_internal(mode_rows)),
+       app_item("B.4", "IH-adjusted gradients estimated separately by survey mode", grad)),
+  c1_items,
+  list(app_item("C.2", "Tetrachoric correlations of social and provisioning items (base weight)", tc_tab),
+       app_item("D.1", "Imputation: missingness and method per variable",
+                imp_info[n_missing > 0, .(variable = label, n_missing, `missing %`, method)]),
+       app_item("D.2", "Missing values of the imputed covariates by survey mode", mis_mode),
+       app_item("D.2", "Respondents with at least one missing covariate vs complete respondents", mis_compare)),
+  d3_items,
+  list(app_item("D.4", "Imputation: number of imputations needed (von Hippel 2020)", imp_check),
+       app_item("D.5", "Imputation: observed vs imputed values", imp_cmp)),
+  if (length(num_vars)) list(app_item("D.5", "Densities of observed and imputed values, full sample",
+                                      img = file.path(DIR_APP, "imputation_density.png"), width = 9, height = 4.5)),
+  list(app_item("E.1", "Figure 5 among the respondents who were asked (wish to change the diet)", fig5_101_tab),
+       app_item("E.2", "Section 4.2 shares: observed vs imputed for the respondents without the FI-specific module, and bounds",
+                module_sens)))
+write_word(app_items, file.path(DIR_APP, "technical_appendix_outputs.docx"))
 ```
 
 # Session info
