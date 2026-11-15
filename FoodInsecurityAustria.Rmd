@@ -34,9 +34,12 @@ exported Word file.
 Fixes
  1. Rasch validation by mode: affirmative shares used the pooled n (346) for all
     modes; now the mode-specific n. Tables are stored per mode (rasch_val).
- 2. Weights: Table 2 uses household-referenced weights (switch UNIT, default
-    "individuals" = raked weight x household size, FAO convention); Table 3
-    keeps respondent weights (respondent-level items).
+ 2. Weights: unit of inference = adults (one adult interviewed per household; the institute
+    weights are person weights for the adult population). Tables 2 and 3 and Section 4.2 use
+    the raked person weight (now with age in the raking, fix 3). B.3 adds the pooled and
+    mode-specific prevalence for households (weight / adults) and the total population
+    (weight x household size / adults, FAO method); the FIES calibration workbooks use the
+    total-population weight.
  3. Raking: age added to the raking margins (was missing); mode stays unraked
     (switch RAKE_ON_MODE).
  4. 95% CIs added to all PPCs (Tables 2 and 3).
@@ -396,7 +399,11 @@ dtfao[,rs:=rowSums(.SD),.SDcols=cols]
 dtfao[,valid:=!is.na(rs)&rs!=0&rs!=8]
 ## add hsize
 dt[,hsize:=as.numeric(gsub("\\D","",as.character(r_personen)))]  # RV1: restored - setup column reordering drops hsize
+## RV1: number of adults = household size minus children, at least 1 (as ctrl_nadults)
+dt[,nkids:=as.numeric(gsub("\\D","",as.character(r_kinder)))]  # "kein Kind" / "keine Angabe" -> NA -> 0
+dt[,nadults:=pmax(1,hsize-fcoalesce(nkids,0))]
 dtfao[,hsize:=dt[match(dtfao$id,dt$id),hsize]]
+dtfao[,nadults:=dt[match(dtfao$id,dt$id),nadults]]
 ## --> remove households without hsize to enable individual level calculation (2 of 6 are non-food insecure; 2 have an unknown rs)
 n_no_hsize <- dtfao[is.na(hsize), .N]
 dtfao <- dtfao[!is.na(hsize)]
@@ -426,7 +433,7 @@ rr <- RM.w(as.matrix(dtfao[kalib==T,grep("f9_",names(dtfao)),with=F])
                               ,.w = dtfao[kalib==T,weight],
                               country="AT_FS")
 rrh <- RM.w(as.matrix(dtfao[kalib==T,grep("f9_",names(dtfao)),with=F])
-                              ,.w = dtfao[kalib==T,weight*hsize],
+                              ,.w = dtfao[kalib==T,weight*hsize/nadults],  # RV1: total population (FAO): person weight x household size / adults
                               country="AT_FS_HS")
 
 ## to calibrate in Excel write excel file
@@ -478,7 +485,11 @@ dtfao[,rs:=rowSums(.SD),.SDcols=cols]
 dtfao[,valid:=!is.na(rs)&rs!=0&rs!=8]
 ## add hsize
 dt[,hsize:=as.numeric(gsub("\\D","",as.character(r_personen)))]  # RV1: restored - setup column reordering drops hsize
+## RV1: number of adults = household size minus children, at least 1 (as ctrl_nadults)
+dt[,nkids:=as.numeric(gsub("\\D","",as.character(r_kinder)))]  # "kein Kind" / "keine Angabe" -> NA -> 0
+dt[,nadults:=pmax(1,hsize-fcoalesce(nkids,0))]
 dtfao[,hsize:=dt[match(dtfao$id,dt$id),hsize]]
+dtfao[,nadults:=dt[match(dtfao$id,dt$id),nadults]]
 ## --> remove households without hsize to enable individual level calculation (2 of 6 are non-food insecure; 2 have an unknown rs)
 n_no_hsize <- dtfao[is.na(hsize), .N]
 dtfao <- dtfao[!is.na(hsize)]
@@ -509,7 +520,7 @@ rr <- RM.w(as.matrix(dtfao[kalib==T,grep("f9_",names(dtfao)),with=F])
                               ,.w = dtfao[kalib==T,weight],
                               country="AT_FS")
 rrh <- RM.w(as.matrix(dtfao[kalib==T,grep("f9_",names(dtfao)),with=F])
-                              ,.w = dtfao[kalib==T,weight*hsize],
+                              ,.w = dtfao[kalib==T,weight*hsize/nadults],  # RV1: total population (FAO): person weight x household size / adults
                               country="AT_FS_HS")
 
 ## calibrate in Excel
@@ -561,7 +572,11 @@ dtfao[,rs:=rowSums(.SD),.SDcols=cols]
 dtfao[,valid:=!is.na(rs)&rs!=0&rs!=8]
 ## add hsize
 dt[,hsize:=as.numeric(gsub("\\D","",as.character(r_personen)))]  # RV1: restored - setup column reordering drops hsize
+## RV1: number of adults = household size minus children, at least 1 (as ctrl_nadults)
+dt[,nkids:=as.numeric(gsub("\\D","",as.character(r_kinder)))]  # "kein Kind" / "keine Angabe" -> NA -> 0
+dt[,nadults:=pmax(1,hsize-fcoalesce(nkids,0))]
 dtfao[,hsize:=dt[match(dtfao$id,dt$id),hsize]]
+dtfao[,nadults:=dt[match(dtfao$id,dt$id),nadults]]
 ## --> remove households without hsize to enable individual level calculation (2 of 6 are non-food insecure; 2 have an unknown rs)
 n_no_hsize <- dtfao[is.na(hsize), .N]
 dtfao <- dtfao[!is.na(hsize)]
@@ -592,7 +607,7 @@ rr <- RM.w(as.matrix(dtfao[kalib==T,grep("f9_",names(dtfao)),with=F])
                               ,.w = dtfao[kalib==T,weight],
                               country="AT_FS")
 rrh <- RM.w(as.matrix(dtfao[kalib==T,grep("f9_",names(dtfao)),with=F])
-                              ,.w = dtfao[kalib==T,weight*hsize],
+                              ,.w = dtfao[kalib==T,weight*hsize/nadults],  # RV1: total population (FAO): person weight x household size / adults
                               country="AT_FS_HS")
 
 ## calibrate in Excel
@@ -1007,7 +1022,7 @@ md[, ctrl_method := factor(fcase(
 md[, ctrl_bundesland := dt[match(md$id, dt$id), r_bundesland]]
 md[, ctrl_weight     := dt[match(md$id, dt$id), weight.gesamt]]
 
-# RV1: household size and number of adults for household-referenced weights
+# RV1: household size and number of adults for the household and total-population weights (B.3)
 md[, ctrl_hsize   := dt[match(md$id, dt$id), hsize]]
 md[, ctrl_nadults := pmax(1, ctrl_hsize - fifelse(is.na(ih_dem_children), 0L, ih_dem_children))]
 ```
@@ -1128,18 +1143,8 @@ add_hhcomp <- function(d) {
 ## Configuration
 
 ```{r rv1-config}
-# Unit of inference for Table 2 (FIES is household-referenced)
-#   "individuals" = raked weight x household size (FAO convention:
-#                   individuals living in food-insecure households)
-#   "households"  = raked weight / number of adults (share of households)
-#   "respondents" = raked respondent weight (RV0 behaviour)
-UNIT <- "individuals"
-unit_weight <- function(w, hsize, nadults) switch(UNIT,
-  individuals = w * hsize,
-  households  = w / nadults,
-  respondents = w)
-# Table 3 items are respondent-level; keep respondent weights unless TRUE
-T3_UNIT_WEIGHTS <- FALSE
+# Weights: raked person weight ctrl_weight_raked (unit of inference: adults) for Tables 2 and 3
+# and Section 4.2; households and total population only in B.3.
 
 # Raking margins (institute weights: age, gender, education, federal state,
 # employment). RV0 omitted age.
@@ -1460,11 +1465,9 @@ if (!is.null(d[["ih_dem_agebr"]]))
                    "couple_kids", "single_parent"))]
   if (!is.null(d[["com_walk_dist"]]))
     d[, com_walk_dist_15 := as.integer(com_walk_dist >= 1)]
-  # RV1: household size / adults (not in the imputation set) and unit weight
+  # RV1: household size / adults (not in the imputation set; weights for households and total population in B.3)
   d[, ctrl_hsize   := md[match(d$id, md$id), ctrl_hsize]]
   d[, ctrl_nadults := md[match(d$id, md$id), ctrl_nadults]]
-  if (!is.null(d[["ctrl_weight_raked"]]))
-    d[, w_unit := unit_weight(ctrl_weight_raked, ctrl_hsize, ctrl_nadults)]
   d[]
 }
 
@@ -1477,7 +1480,6 @@ build_cc_frame <- function(mode) {
   cc <- base[stats::complete.cases(base[, ..needed])]
   w  <- tryCatch(rake_weights(cc), error = function(e) cc$ctrl_weight)
   cc[, ctrl_weight_raked := w]
-  cc[, w_unit := unit_weight(ctrl_weight_raked, ctrl_hsize, ctrl_nadults)]  # RV1
   cc[]
 }
 
@@ -1625,25 +1627,22 @@ build_mode_set <- function(mode, use_imputation = TRUE) {
 
   if (use_imputation) dlist <- lapply(res$imp$raked, prep, mode = mode)
   else                dlist <- list(build_cc_frame(mode))
+  # RV1: Tables 2 and 3 use the raked person weight (unit: adults)
   designs <- lapply(dlist, function(d)
     svydesign(ids = ~1, weights = ~ctrl_weight_raked, data = d))
-  # RV1: Table 2 (household-referenced outcome) uses the unit weights
-  designs_t2 <- lapply(dlist, function(d)
-    svydesign(ids = ~1, weights = ~w_unit, data = d))
-  if (T3_UNIT_WEIGHTS) designs <- designs_t2
  analysis_n <- nrow(designs[[1]]$variables)   # actual modeling N for this combo
   # RV1: complete-case tables report N (NA) of the complete-case frame
   md_obs <- if (use_imputation) prep(md[id %in% dt[!is.na(get(mode_cat[[mode]])), id]], mode) else dlist[[1]]
 
   SEM  <- c(PH, CANDIDATES, ALWAYS_FOOD_ENV)   # net-of specification
 
-  coefs_PH  <- pool_coef_tbl(PH,  designs_t2)
-  coefs_SEM <- pool_coef_tbl(SEM, designs_t2)
+  coefs_PH  <- pool_coef_tbl(PH,  designs)
+  coefs_SEM <- pool_coef_tbl(SEM, designs)
 
   # ---- Table 2 -------------------------------------------------------------
   t2_vars <- if (method_in_PH) c(BASE_PH, "ctrl_method") else BASE_PH
   build_t2 <- function() {
-    tot <- prev_total(designs_t2, "p_ms")
+    tot <- prev_total(designs, "p_ms")
     out <- list(data.table(
       `Factor & dimension` = "Total",
       `Prevalence % [CI 95%]` = sprintf("%.1f [%.1f-%.1f]", tot$prev, tot$lo, tot$hi),
@@ -1658,16 +1657,16 @@ build_mode_set <- function(mode, use_imputation = TRUE) {
       bl <- table(x, useNA = "no")
       out[[length(out) + 1]] <- data.table(
         `Factor & dimension` = lbl(var), `Prevalence % [CI 95%]` = "",
-        `PPC unadj.` = "",   `p (unadj.)` = fmt_pval3(joint_test(var, var, designs_t2, dv = "p_ms")),
-        `PPC adj. IH` = "",  `p (IH)`     = fmt_pval3(joint_test(var, PH,  designs_t2, dv = "p_ms")),
-        `PPC net-of` = "", `p (net-of)`    = fmt_pval3(joint_test(var, SEM, designs_t2, dv = "p_ms")),
+        `PPC unadj.` = "",   `p (unadj.)` = fmt_pval3(joint_test(var, var, designs, dv = "p_ms")),
+        `PPC adj. IH` = "",  `p (IH)`     = fmt_pval3(joint_test(var, PH,  designs, dv = "p_ms")),
+        `PPC net-of` = "", `p (net-of)`    = fmt_pval3(joint_test(var, SEM, designs, dv = "p_ms")),
         `N (NA)` = sprintf("%d (%d)", sum(!is.na(x)), sum(is.na(x))),
         .var = var)
 
-      prev      <- prev_by_level(var, designs_t2, "p_ms")
-      lvl_order <- levels(as.factor(designs_t2[[1]]$variables[[var]]))  # ref first
+      prev      <- prev_by_level(var, designs, "p_ms")
+      lvl_order <- levels(as.factor(designs[[1]]$variables[[var]]))  # ref first
       prev      <- prev[match(lvl_order, level)][!is.na(level)]
-      coefs_u   <- pool_coef_tbl(var, designs_t2)
+      coefs_u   <- pool_coef_tbl(var, designs)
 
       for (i in seq_len(nrow(prev))) {
         lv <- prev$level[i]; key <- paste0(var, lv); is_ref <- (i == 1)
@@ -1828,10 +1827,10 @@ for (cb in combos) {
   s <- build_mode_set(cb$mode, cb$imp)
   lund_out[[paste0(cb$mode, tag_imp(cb$imp))]] <- s
   caps <- list(
-    sprintf("Table 2. FI prevalence (Rasch moderate+severe) by individual/household correlate - %s, %s; unit: %s. PPC = percentage-point change [95%% CI] (Gaussian identity-link survey GLM, coef x100); IH = individual+household adjustment%s; net-of = IH + all motives + all social and provisioning items (adjusted association net of the other domains; not interpreted as mediation). Header rows: joint Wald p; level rows: pooled coefficient p; bold if p<.05.",
-            mode_title[[cb$mode]], tag_lbl(cb$imp), UNIT,
+    sprintf("Table 2. FI prevalence (Rasch moderate+severe) by individual/household correlate - %s, %s; unit: adults. PPC = percentage-point change [95%% CI] (Gaussian identity-link survey GLM, coef x100); IH = individual+household adjustment%s; net-of = IH + all motives + all social and provisioning items (adjusted association net of the other domains; not interpreted as mediation). Header rows: joint Wald p; level rows: pooled coefficient p; bold if p<.05.",
+            mode_title[[cb$mode]], tag_lbl(cb$imp),
             if (cb$mode == "gesamt") " incl. survey method" else ""),
-    sprintf("Table 3. Motives, social and provisioning environments by household FI status - %s, %s; respondent weights. Food secure/insecure = weighted prevalence within FI group. PPC = percentage-point difference [95%% CI] (item regressed on FI status, coef x100); IH adjusts for individual/household factors; net-of = IH + all motives + all other social and provisioning items (outcome item excluded). Block subheadings: joint Wald test (D2) of the block's items as predictors of FI status under the same adjustment (direction differs from the item rows); bold if p<.05.",
+    sprintf("Table 3. Motives, social and provisioning environments by household FI status - %s, %s; unit: adults. Food secure/insecure = weighted prevalence within FI group. PPC = percentage-point difference [95%% CI] (item regressed on FI status, coef x100); IH adjusts for individual/household factors; net-of = IH + all motives + all other social and provisioning items (outcome item excluded). Block subheadings: joint Wald test (D2) of the block's items as predictors of FI status under the same adjustment (direction differs from the item rows); bold if p<.05.",
             mode_title[[cb$mode]], tag_lbl(cb$imp)),
     sprintf("Table 4. Collinearity diagnostics - %s, %s. Adjusted GVIF^(1/2df) (= sqrt(VIF) for single-df terms), averaged across datasets; ~2.24 = VIF 5, ~3.16 = VIF 10. Full specification (IH + all motives + provisioning/social).",
             mode_title[[cb$mode]], tag_lbl(cb$imp)))
@@ -2577,12 +2576,13 @@ kable(rake_targets, caption = "Raking targets (weighted margins of the full samp
 # Analytic sample (gesamt), first imputed dataset
 d1 <- prep(res_moderate$imp$raked[[1]], "gesamt")
 kish <- function(w) round(sum(w)^2 / sum(w^2), 0)   # effective sample size
+d1[, w_pop := ctrl_weight_raked * ctrl_hsize / ctrl_nadults]   # total population (FAO)
 w_diag <- d1[, .(n = .N,
                  `n eff. base`  = kish(ctrl_weight),
                  `n eff. raked` = kish(ctrl_weight_raked),
-                 `n eff. unit`  = kish(w_unit),
+                 `n eff. total population` = kish(w_pop),
                  `weighted share % (raked)` = round(sum(ctrl_weight_raked) / sum(d1$ctrl_weight_raked) * 100, 1),
-                 `weighted share % (unit)`  = round(sum(w_unit) / sum(d1$w_unit) * 100, 1)),
+                 `weighted share % (total population)` = round(sum(w_pop) / sum(d1$w_pop) * 100, 1)),
              by = .(mode = ctrl_method)]
 kable(w_diag, caption = "Weights by survey mode: effective sample sizes and weighted mode shares")
 
@@ -2781,30 +2781,34 @@ kable(excl_compare, caption = "Excluded vs retained respondents (base-weighted %
 
 *Editor 1, Reviewer 2 major 2: mode-specific estimates with CIs; the pooled estimate under alternative weights, mode shares and calibration.*
 
+Units: adults (raked person weight; main estimate, as in Tables 2 and 3), households (raked weight / number of adults) and total population (raked weight x household size / number of adults; FAO method, SDG 2.1.2).
+
 ```{r rv1-sensitivity}
 # Moderate+severe prevalence (Rasch posterior, pooled calibration) under
 # alternative weights and mode compositions. The outcome is not imputed; values
 # are averaged over the imputed datasets (raking differs slightly between them).
 d_list <- lapply(res_moderate$imp$raked, prep, mode = "gesamt")
+for (d in d_list)
+  d[, `:=`(w_hh  = ctrl_weight_raked / ctrl_nadults,                 # households
+           w_pop = ctrl_weight_raked * ctrl_hsize / ctrl_nadults)]   # total population (FAO)
 prev_w <- function(d, w) d[, sum(p_ms * get(w)) / sum(get(w)) * 100]
 trim_w <- function(w) pmin(pmax(w, quantile(w, .01)), quantile(w, .99))
 
 sens <- rbindlist(lapply(d_list, function(d) {
   d <- copy(d)
-  d[, `:=`(w_one       = 1,
-           w_base_unit = unit_weight(ctrl_weight, ctrl_hsize, ctrl_nadults),
-           w_unit_trim = trim_w(w_unit))]
-  p_on <- d[ctrl_method == "online", sum(p_ms * w_unit) / sum(w_unit)]
-  p_ph <- d[ctrl_method == "phone",  sum(p_ms * w_unit) / sum(w_unit)]
-  s_on <- d[, sum(w_unit[ctrl_method == "online"]) / sum(w_unit)]
+  d[, `:=`(w_one  = 1,
+           w_trim = trim_w(ctrl_weight_raked))]
+  p_on <- d[ctrl_method == "online", sum(p_ms * ctrl_weight_raked) / sum(ctrl_weight_raked)]
+  p_ph <- d[ctrl_method == "phone",  sum(p_ms * ctrl_weight_raked) / sum(ctrl_weight_raked)]
+  s_on <- d[, sum(ctrl_weight_raked[ctrl_method == "online"]) / sum(ctrl_weight_raked)]
   data.table(
-    variant = c("unweighted", "base weight", "base weight x unit",
-                "raked (respondents)", "raked x unit (main)", "raked x unit, trimmed 1%/99%",
+    variant = c("unweighted", "base weight", "raked (adults, main)", "raked, trimmed 1%/99%",
+                "raked, households", "raked, total population (FAO)",
                 "online only", "phone only",
                 "online share = realised", "online share = 30%",
                 "online share = 50%", "online share = 70%"),
-    prevalence = c(prev_w(d, "w_one"), prev_w(d, "ctrl_weight"), prev_w(d, "w_base_unit"),
-                   prev_w(d, "ctrl_weight_raked"), prev_w(d, "w_unit"), prev_w(d, "w_unit_trim"),
+    prevalence = c(prev_w(d, "w_one"), prev_w(d, "ctrl_weight"), prev_w(d, "ctrl_weight_raked"),
+                   prev_w(d, "w_trim"), prev_w(d, "w_hh"), prev_w(d, "w_pop"),
                    p_on * 100, p_ph * 100,
                    (s_on * p_on + (1 - s_on) * p_ph) * 100,
                    (.3 * p_on + .7 * p_ph) * 100,
@@ -2820,17 +2824,21 @@ sens <- sens[, .(`prevalence %` = round(mean(prevalence), 1)), by = variant]
 sep_cal <- rbindlist(lapply(c("online", "telefon"), function(m) {
   dl <- lapply(mode_res[[m]]$imp$raked, prep, mode = m)
   data.table(variant = paste0(m, " only, mode-specific calibration"),
-             `prevalence %` = round(mean(sapply(dl, prev_w, w = "w_unit")), 1))
+             `prevalence %` = round(mean(sapply(dl, prev_w, w = "ctrl_weight_raked")), 1))
 }))
 sens <- rbind(sens, sep_cal)
 kable(sens, caption = "Sensitivity of the pooled prevalence (moderate+severe, %)")
 
-# Main estimate and mode-specific estimates with 95% CI (pooled calibration)
-des_unit <- lapply(d_list, function(d) svydesign(ids = ~1, weights = ~w_unit, data = d))
-main_ci  <- prev_total(des_unit)
-mode_ci  <- prev_by_level("ctrl_method", des_unit)
-prev_ci  <- rbind(cbind(level = "pooled", main_ci), mode_ci, use.names = TRUE)
-kable(prev_ci, digits = 1, caption = "Pooled and mode-specific prevalence with 95% CI (pooled calibration)")
+# Pooled and mode-specific estimates with 95% CI for the three units (pooled calibration)
+w_units <- c(adults = "ctrl_weight_raked", households = "w_hh", `total population (FAO)` = "w_pop")
+prev_ci <- rbindlist(lapply(names(w_units), function(u) {
+  des <- lapply(d_list, function(d) svydesign(ids = ~1, weights = reformulate(w_units[[u]]), data = d))
+  cbind(unit = u, rbind(cbind(level = "pooled", prev_total(des)),
+                        prev_by_level("ctrl_method", des), use.names = TRUE))
+}))
+kable(prev_ci, digits = 1, caption = "Pooled and mode-specific prevalence with 95% CI by unit (pooled calibration)")
+main_ci <- prev_ci[unit == "adults" & level == "pooled"]   # main estimate (text in B.4)
+mode_ci <- prev_ci[unit == "adults" & level != "pooled"]
 ```
 
 Realised weighted online share of the pooled sample: **`r online_share`%**.
@@ -2849,7 +2857,7 @@ mode_txt   <- paste(mode_ci$level, vapply(seq_len(nrow(mode_ci)), function(i) fm
 kable(strip_internal(mode_rows), caption = "Mode difference (online vs phone), PPC [95% CI] (Table 2 specification)")
 ```
 
-Pooled prevalence (unit: `r UNIT`): **`r pooled_txt`**; by mode: **`r mode_txt`**.
+Pooled prevalence (unit: adults): **`r pooled_txt`**; by mode: **`r mode_txt`**.
 
 ```{r rv1-gradients}
 # IH-adjusted PPCs estimated separately in the online and phone samples
@@ -3040,20 +3048,19 @@ m_needed <- function(fits, term = NULL) {
 # Same models as Tables 2 and 3 (designs and adjustment sets as in build_mode_set)
 check_mode <- function(m) {
   dlist    <- lapply(mode_res[[m]]$imp$raked, prep, mode = m)
-  des_unit <- lapply(dlist, function(d) svydesign(ids = ~1, weights = ~w_unit, data = d))
-  des_resp <- lapply(dlist, function(d) svydesign(ids = ~1, weights = ~ctrl_weight_raked, data = d))
+  des      <- lapply(dlist, function(d) svydesign(ids = ~1, weights = ~ctrl_weight_raked, data = d))
   PH  <- if (m == "gesamt") c(BASE_PH, "ctrl_method") else BASE_PH
   SEM <- c(PH, CANDIDATES, ALWAYS_FOOD_ENV)
   t2 <- rbind(
     cbind(table = "Table 2", specification = "IH",     item = "all coefficients",
-          m_needed(svyglm_fits(reformulate(PH,  "p_ms"), des_unit))),
+          m_needed(svyglm_fits(reformulate(PH,  "p_ms"), des))),
     cbind(table = "Table 2", specification = "net-of", item = "all coefficients",
-          m_needed(svyglm_fits(reformulate(SEM, "p_ms"), des_unit))))
+          m_needed(svyglm_fits(reformulate(SEM, "p_ms"), des))))
   t3 <- rbindlist(lapply(c(CANDIDATES, ALWAYS_FOOD_ENV), function(v) rbind(
     cbind(table = "Table 3", specification = "IH",     item = lbl(v),
-          m_needed(svyglm_fits(reformulate(c("fi", PH), v), des_resp), "fi")),
+          m_needed(svyglm_fits(reformulate(c("fi", PH), v), des), "fi")),
     cbind(table = "Table 3", specification = "net-of", item = lbl(v),
-          m_needed(svyglm_fits(reformulate(c("fi", setdiff(SEM, v)), v), des_resp), "fi")))))
+          m_needed(svyglm_fits(reformulate(c("fi", setdiff(SEM, v)), v), des), "fi")))))
   t3 <- t3[, .SD[which.max(m_needed)], by = .(table, specification)]
   cbind(sample = m, rbind(t2, t3, use.names = TRUE))
 }
@@ -3163,7 +3170,7 @@ meth[vars$var] <- "pmm"
 imp_mod <- mice(ms_imp, m = M_IMP, maxit = 10, method = meth, predictorMatrix = pred,
                 seed = 123, printFlag = FALSE)
 
-# Weighted shares (respondent weights as in Section 4.2): observed, imputed, bounds
+# Weighted shares (raked person weights as in Section 4.2): observed, imputed, bounds
 w_share <- function(d, w) unname(sapply(vars$var, function(v) sum(d[[v]] * w) / sum(w) * 100))
 rec     <- ms[received == TRUE]
 obs     <- w_share(rec, rec$weightr)
@@ -3198,7 +3205,7 @@ rv1_tables <- c(
   list("B.2 Excluded respondents by survey mode (incomplete FIES or missing household size)" = fies_missing_by_mode,
        "B.2 Missing FIES responses by item and survey mode" = fies_item_missing,
        "B.2 Excluded vs retained respondents (base-weighted %, design-based chi-square)" = excl_compare,
-       "B.3 Pooled and mode-specific prevalence with 95% CI (pooled calibration)" = prev_ci,
+       "B.3 Pooled and mode-specific prevalence with 95% CI by unit: adults, households, total population (pooled calibration)" = prev_ci,
        "B.3 Sensitivity of the pooled prevalence (moderate+severe, %)" = sens,
        "B.4 Mode difference (online vs phone), PPC [95% CI] (Table 2 specification)" = strip_internal(mode_rows),
        "B.4 IH-adjusted gradients estimated separately by survey mode" = grad,

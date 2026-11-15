@@ -56,9 +56,13 @@ Knitting in RStudio uses the defaults (`reimpute = FALSE`, `m_imp = 40`, `maxit_
 
 Missing values in non-FIES items are imputed with `mice` (40 imputations with 40 iterations per sample: full, phone, online; `M_IMP`, `MAXIT_IMP`, chosen with the checks in the appendix: von Hippel 2020, R-hat) and the weights are raked within each imputed dataset. The result is stored in `../../data/imputation/imputations_rv1.rds` and loaded on later renders. Render with `reimpute = TRUE` whenever the data preparation, the imputation model (`imp_vars`), the imputation settings or the raking (`RAKE_VARS`, `RAKE_ON_MODE`) changes. The render stops if model, settings, raking or the number of missing values per imputed variable differ from the stored imputations; other changes in the data preparation are not detected.
 
+## Weights
+
+One adult is interviewed per household; the institute weights are person weights for the adult population. They are raked within each imputed dataset (`ctrl_weight_raked`). Unit of inference = adults: Tables 2 and 3 and Section 4.2 use the raked person weight (Section 4.2: its mean over the imputations, `weightr`). Appendix B.3 also reports the prevalence for households (weight / number of adults) and the total population (weight x household size / number of adults, FAO method); A.1 gives the effective sample sizes. The weights are computed after the imputation, so changing them needs no reimputation.
+
 ## FIES calibration
 
-The FIES calibration includes a manual step in Excel: the Rmd writes `../../FIES/FIES_<sample>.xlsx` from the template; the calibrated workbook `FIES_<sample>c.xlsx` is read back. Re-calibrate in Excel when the FIES data or weights change.
+The FIES calibration includes a manual step in Excel: the Rmd writes `../../FIES/FIES_<sample>.xlsx` from the template (raw-score weights for the total population: weight x household size / number of adults); the calibrated workbook `FIES_<sample>c.xlsx` is read back. Re-calibrate in Excel when the FIES data or weights change.
 
 ## Data protection
 
