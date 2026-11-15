@@ -57,7 +57,9 @@ Fixes
 11. Canteen items: "no answer" and not shown coded 0 (not applicable) instead of imputed.
 12. Multiple imputation: 40 imputations x 40 iterations per sample (was 20 x 10), set by
     params m_imp / maxit_imp; stored imputations are checked against imputation model,
-    settings, raking and the number of missing values per imputed variable.
+    settings, raking and the number of missing values per imputed variable. The unused
+    motives social norms and social image (rarely named, not in any model, R-hat > 1.1 in
+    the mode samples) are no longer imputed.
 
 Removed (unused downstream): duplicate/unused libraries, stargazer2, colour
 palette, unused weight columns (weightp/up/m/mp/po/pt/fp*), the eu_/ea_ coding
@@ -1107,10 +1109,11 @@ imp_vars <- c(
   "ih_lc_urban", "ih_lc_health",
   "ih_st_education", "ih_st_employment",
   "ih_dem_children", "ih_lc_hhtype", "com_walk_dist",
-  # Full 14-item priority set (was 6).
+  # The 12 motives of the models (RV1: social norms and social image dropped - rarely named,
+  # not in any model, R-hat > 1.1 in the mode samples).
   "ih_fc_price", "ih_fc_habit", "ih_fc_health",
   "ih_fc_community", "ih_fc_emotion", "ih_fc_enjoyment",
-  "ih_fc_appetite", "ih_fc_weight", "ih_fc_social_norm", "ih_fc_impression",
+  "ih_fc_appetite", "ih_fc_weight",
   "ih_fc_hunger", "ih_fc_convenience", "ih_fc_tradition", "ih_fc_environment",
   # Provisioning + social.
   "ip_fe_restaurant", "ip_fe_cafe", "ip_sh_coping",
@@ -1302,8 +1305,8 @@ stopifnot(all(sapply(res_moderate$imp$raked, function(d)
 
 # Confirm migration and the new priorities are present and complete.
 new_vars <- c("ih_dem_migration", "ih_dem_agebr",
-              "ih_fc_appetite", "ih_fc_weight", "ih_fc_social_norm",
-              "ih_fc_impression", "ih_fc_hunger", "ih_fc_convenience",
+              "ih_fc_appetite", "ih_fc_weight",
+              "ih_fc_hunger", "ih_fc_convenience",
               "ih_fc_tradition", "ih_fc_environment")
 stopifnot(all(sapply(res_moderate$imp$raked, function(d)
   all(new_vars %in% names(d)) && all(!is.na(d[, ..new_vars])))))
@@ -1389,9 +1392,7 @@ motive_labels <- c(
   "ih_fc_emotion"     = "Affect Regulation",
   "ih_fc_appetite"    = "Appetite",
   "ih_fc_weight"      = "Weight Control",
-  "ih_fc_environment" = "Environmental Concerns",
-  "ih_fc_social_norm" = "Social Norms",
-  "ih_fc_impression"  = "Social Image")
+  "ih_fc_environment" = "Environmental Concerns")
 term_labels[names(motive_labels)] <- motive_labels
 term_labels["fp_child"] <- "Worried about children"
 
