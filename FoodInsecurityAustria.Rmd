@@ -61,6 +61,17 @@ Fixes
     settings, raking and the number of missing values per imputed variable. The unused
     motives social norms and social image (rarely named, not in any model, R-hat > 1.1 in
     the mode samples) are no longer imputed.
+13. FIES validation report (appendix B.1) replaces the FAO reporting sheet: all fields of the
+    sheet, in its terminology, with the three samples in one table each (indicators and
+    probabilities side by side, items stacked); raw-score shares relative to complete cases.
+14. Manuscript Tables 2 and 3: no p-value columns for the levels; PPC [95% CI], bold if the CI
+    excludes zero; joint p-values of factors/blocks in the header rows. Appendix C.1 keeps all p-values.
+15. Terminology of the generated tables and captions: SEM level, variable, category (no
+    "factor"/"dimension"); collinearity tables for the net-of specification (averaging only for
+    imputed sets); B.3 prevalence table with one decimal and a 95% CI column; "phone" instead
+    of "telefon".
+16. Word appendix shortened: trace plots and the R-hat table in the html only; collinearity table
+    for the full sample (imputed) only; every table and figure on a new page.
 
 Removed (unused downstream): duplicate/unused libraries, stargazer2, colour
 palette, unused weight columns (weightp/up/m/mp/po/pt/fp*), the eu_/ea_ coding
@@ -176,7 +187,15 @@ make_flextable <- function(tbl) {
     if (is.na(v) || !nzchar(v)) next
     sig <- if (pcol[j]) {
       num <- suppressWarnings(as.numeric(sub("^<", "", v))); !is.na(num) && num < 0.05
-    } else grepl("\\*", v) || grepl("^\\s*<", v)
+    } else {
+      # RV1: estimate cells "x [lo; hi]": bold if the 95% CI excludes zero (sign of the printed bounds);
+      # joint-test cells "p < 0.001" / "p = 0.006": bold if p < 0.05
+      ci <- regmatches(v, regexec("\\[(-?[0-9.]+); (-?[0-9.]+)\\]", v))[[1]]
+      jp <- regmatches(v, regexec("^p [<=] ([0-9.]+)$", v))[[1]]
+      (length(ci) == 3 && startsWith(ci[2], "-") == startsWith(ci[3], "-") && ci[2] != "0.0") ||
+        (length(jp) == 2 && (startsWith(v, "p <") || as.numeric(jp[2]) < 0.05)) ||
+        grepl("\\*", v) || grepl("^\\s*<", v)
+    }
     if (sig) ft <- bold(ft, i = r, j = j, bold = TRUE)
   }
   ft |> autofit() |> fit_to_width(max_width = 10.7)
@@ -337,8 +356,10 @@ Rasch model per sample (RM.weights), calibration and thresholds via the FAO Exce
 ## Validation report (helper)
 
 ```{r fies-report-helper}
-# Collects the FAO validation indicators, the item table and the probabilities per raw score
-# of one sample (numbers in brackets as in the FAO reporting template).
+# Collects the FAO validation report (FIES Report Template: Statistical Validation of FIES data) of one
+# sample: the indicators by template section, the item table and the probabilities per raw score.
+# RV1: the appendix (B.1) exports these instead of the reporting sheet; fies_report_merge() puts the
+# three samples into one table each.
 fies_reports <- list()   # RV1: filled by the three FIES chunks, exported to appendix B.1
 fies_report <- function(dtfao, val, wb, prob_fies, items, n_no_hsize) {
   rc   <- which(abs(val$res.corr) > .4 & upper.tri(val$res.corr), arr.ind = TRUE)
@@ -346,29 +367,65 @@ fies_report <- function(dtfao, val, wb, prob_fies, items, n_no_hsize) {
   corr <- readWorkbook(wb, 1, rows = 15, cols = 4, colNames = FALSE)
   thr  <- readWorkbook(wb, 1, rows = 38:39, cols = 8:9, colNames = FALSE)
   prev <- readWorkbook(wb, 1, rows = 40:41, cols = 10:11, colNames = TRUE)
-  indicators <- data.table(
-    Indicator = c("(4) Total sample with household size", "Removed: household size missing",
-                  "(8) Cases used for validation (raw score 1-7)", "Rasch reliability",
-                  "Residual correlations > 0.4 (item pairs)", "(13) Cases with missing items",
-                  "(14) Cases used for calibration", "(16) Items omitted from equating",
-                  "Correlation of common items", "Number of common items",
-                  "Thresholds (template)", "Prevalence (template)",
-                  "Raw-score threshold moderate+severe (p >= 0.5)", "Raw-score threshold severe (p >= 0.5)"),
-    Value = c(dtfao[, .N], n_no_hsize, dtfao[valid == TRUE, .N], round(val$reliab, 3),
-              if (nrow(rc)) paste(items$label[rc[, 1]], items$label[rc[, 2]], sep = "-", collapse = ", ") else "none",
-              dtfao[is.na(rs), .N], dtfao[kalib == TRUE, .N],
-              if (length(omit)) paste(omit, collapse = ", ") else "none",
-              round(as.numeric(corr[[1]]), 3),
-              dim(readWorkbook(wb, 1, rows = 6:14, cols = 4, colNames = FALSE))[1],
-              paste(unlist(thr), collapse = " "),
-              paste(names(prev), round(unlist(prev), 4), collapse = "; "),
-              prob_fies[p_ms >= 0.5, min(rs)], prob_fies[p_s >= 0.5, min(rs)]))
+  n_all <- dtfao[, .N] + n_no_hsize          # original sample size (before removing missing household size)
+  n_cc  <- dtfao[!is.na(rs), .N]             # complete FIES responses
+  n_pct <- function(n, base) sprintf("%d (%.1f%%)", n, n / base * 100)
+  none  <- function(x) if (length(x)) paste(x, collapse = ", ") else "none"
+  indicators <- data.table(rbind(
+    c("Survey details", "Version of FIES survey module used", "Household-referenced (you or other adults in your household)"),
+    c("Survey details", "Reference period", "12 months"),
+    c("Sample", "Original sample size", n_all),
+    c("Sample", "Number and % of incomplete cases (missing responses to FIES items)", n_pct(dtfao[is.na(rs), .N], n_all)),
+    c("Sample", "Number and % of cases removed (household size missing)", n_pct(n_no_hsize, n_all)),
+    c("Sample", "Number and % of cases with extreme raw score 0 (% of complete cases)", n_pct(dtfao[rs == 0, .N], n_cc)),
+    c("Sample", "Number and % of cases with extreme raw score 8 (% of complete cases)", n_pct(dtfao[rs == 8, .N], n_cc)),
+    c("Sample", "Sample size used to perform statistical validation (raw score 1-7)", dtfao[valid == TRUE, .N]),
+    c("Application of the Rasch model", "Infit (acceptable range 0.7-1.3): problematic items",
+      none(items[infit < 0.7 | infit > 1.3, label])),
+    c("Application of the Rasch model", "Outfit (acceptable range below 2): problematic items",
+      none(items[outfit >= 2, label])),
+    c("Application of the Rasch model", "Residual correlation (acceptable below |0.4| for a pair of items): problematic pairs",
+      none(paste(items$label[rc[, 1]], items$label[rc[, 2]], sep = "-"))),
+    c("Application of the Rasch model", "Rasch reliability (acceptable above 0.7 for an 8-item scale)", round(val$reliab, 3)),
+    c("Final scale", "Items dropped", "none"),
+    c("Final scale", "Ultimate number of scale items", nrow(items)),
+    c("Calculation of prevalence rates", "Sample size used for calculation of prevalence rates", dtfao[kalib == TRUE, .N]),
+    c("Calculation of prevalence rates", "Individual prevalence rates from household-level data",
+      "Weights: person weight x household size / number of adults (total population)"),
+    c("Thresholds and equating", "Unique items omitted from the equating process", none(omit)),
+    c("Thresholds and equating", "Tolerance used for determining unique/common items", "Distance of 0.5 and correlation of 0.95"),
+    c("Thresholds and equating", "Correlation of common items", round(as.numeric(corr[[1]]), 3)),
+    c("Thresholds and equating", "Number of common items", dim(readWorkbook(wb, 1, rows = 6:14, cols = 4, colNames = FALSE))[1]),
+    c("Thresholds and equating", "Adjusted thresholds (FImod+sev, FIsev)", paste(unlist(thr), collapse = " ")),
+    c("Thresholds and equating", "Raw-score threshold FImod+sev (probability >= 0.5)", prob_fies[p_ms >= 0.5, min(rs)]),
+    c("Thresholds and equating", "Raw-score threshold FIsev (probability >= 0.5)", prob_fies[p_s >= 0.5, min(rs)]),
+    c("Prevalence (template: total population, base weights, no imputation)", "Population prevalence FImod+sev", round(unlist(prev)[1], 4)),
+    c("Prevalence (template: total population, base weights, no imputation)", "Population prevalence FIsev", round(unlist(prev)[2], 4))))
+  setnames(indicators, c("Section", "Indicator", "Value"))
   items <- copy(as.data.table(items))
   items[, `Missing (n)` := unlist(lapply(dtfao[, 1:8], function(x) sum(is.na(x))))]
-  dist <- dtfao[, .N, by = rs][, pct := round(N / sum(N) * 100, 1)]
-  probabilities <- merge(prob_fies[, .(rs, p_ms = round(p_ms, 3), p_s = round(p_s, 3))], dist,
-                         by = "rs", all = TRUE)
-  setnames(probabilities, c("Raw score", "P(moderate+severe)", "P(severe)", "n", "%"))
+  setnames(items, c("Item", "Item parameter", "Standard error", "Infit", "Outfit", "Affirmative responses (n)",
+                    "Affirmative responses (% of validation sample)", "Missing responses (n)"))
+  dist <- dtfao[!is.na(rs), .N, by = rs][, pct := N / sum(N) * 100]
+  probabilities <- merge(prob_fies[, .(rs, p_ms = round(p_ms, 3), p_s = round(p_s, 3))], dist, by = "rs", all = TRUE)
+  probabilities[, `n (%)` := sprintf("%d (%.1f)", fcoalesce(N, 0L), fcoalesce(pct, 0))][, c("N", "pct") := NULL]
+  setnames(probabilities, c("Raw score", "Probability (mod+sev)", "Probability (sev)", "n (%)"))
+  list(indicators = indicators, items = items, probabilities = probabilities)
+}
+
+# RV1: the three samples in one table each: indicators and probabilities side by side, items stacked
+fies_lbl <- c(Gesamt = "Full sample", Online = "Online", Telefon = "Phone")
+fies_report_merge <- function(reps) {
+  ind <- rbindlist(lapply(names(reps), function(m)
+    reps[[m]]$indicators[, .(ord = .I, Section, Indicator, Sample = fies_lbl[[m]], Value)]))
+  ind[, Sample := factor(Sample, levels = unname(fies_lbl))]
+  indicators <- dcast(ind, ord + Section + Indicator ~ Sample, value.var = "Value")[, ord := NULL]
+  items <- rbindlist(lapply(names(reps), function(m) cbind(Sample = fies_lbl[[m]], reps[[m]]$items)))
+  probabilities <- Reduce(function(a, b) merge(a, b, by = "Raw score", all = TRUE),
+    lapply(names(reps), function(m) {
+      p <- copy(reps[[m]]$probabilities)
+      setnames(p, 2:4, paste0(fies_lbl[[m]], ": ", names(p)[2:4]))
+    }))
   list(indicators = indicators, items = items, probabilities = probabilities)
 }
 ```
@@ -1638,7 +1695,7 @@ build_mode_set <- function(mode, use_imputation = TRUE) {
   build_t2 <- function() {
     tot <- prev_total(designs, "p_ms")
     out <- list(data.table(
-      `Factor & dimension` = "Total",
+      `Variable and category` = "Total",
       `Prevalence % [CI 95%]` = sprintf("%.1f [%.1f-%.1f]", tot$prev, tot$lo, tot$hi),
       `PPC unadj.` = "", `p (unadj.)` = "",
       `PPC adj. IH` = "", `p (IH)` = "",
@@ -1650,7 +1707,7 @@ build_mode_set <- function(mode, use_imputation = TRUE) {
       x  <- md_obs[[var]]
       bl <- table(x, useNA = "no")
       out[[length(out) + 1]] <- data.table(
-        `Factor & dimension` = lbl(var), `Prevalence % [CI 95%]` = "",
+        `Variable and category` = lbl(var), `Prevalence % [CI 95%]` = "",
         `PPC unadj.` = "",   `p (unadj.)` = fmt_pval3(joint_test(var, var, designs, dv = "p_ms")),
         `PPC adj. IH` = "",  `p (IH)`     = fmt_pval3(joint_test(var, PH,  designs, dv = "p_ms")),
         `PPC net-of` = "", `p (net-of)`    = fmt_pval3(joint_test(var, SEM, designs, dv = "p_ms")),
@@ -1678,7 +1735,7 @@ build_mode_set <- function(mode, use_imputation = TRUE) {
           if (!nrow(r)) "" else fmt_pval3(r$p.value)
         }
         out[[length(out) + 1]] <- data.table(
-          `Factor & dimension` = paste0("  ", lab),
+          `Variable and category` = paste0("  ", lab),
           `Prevalence % [CI 95%]` = sprintf("%.1f [%.1f-%.1f]",
                                             prev$prev[i], prev$lo[i], prev$hi[i]),
           `PPC unadj.`  = coef_cell(coefs_u),   `p (unadj.)` = p_cell(coefs_u),
@@ -1730,7 +1787,7 @@ build_mode_set <- function(mode, use_imputation = TRUE) {
     r_sem <- adj_rr(var, TRUE)
     x <- md_obs[[var]]
     data.table(
-      `Level & dimension` = lbl(var),
+      `Level and variable` = lbl(var),
       `Food secure`   = pct(gp[grp == "0"]),
       `Food insecure` = pct(gp[grp == "1"]),
       `PPC`          = fmt_rr_coef(r_un),  `p (unadj.)` = fmt_pval3(r_un$p),
@@ -1749,7 +1806,7 @@ build_mode_set <- function(mode, use_imputation = TRUE) {
     r_ph   <- rr_flag(var, setdiff(PH, var), dchild)
     x <- md_obs[ih_dem_children > 0][[var]]
     data.table(
-      `Level & dimension` = lbl(var),
+      `Level and variable` = lbl(var),
       `Food secure`   = pct(gp[grp == "0"]),
       `Food insecure` = pct(gp[grp == "1"]),
       `PPC`          = fmt_rr_coef(r_un),  `p (unadj.)` = fmt_pval3(r_un$p),
@@ -1764,7 +1821,7 @@ build_mode_set <- function(mode, use_imputation = TRUE) {
     inSEM <- intersect(blockvars, SEM)
     p_sem <- if (length(inSEM)) joint_test(inSEM, SEM, designs, "fi") else NA_real_
     data.table(
-      `Level & dimension` = title, `Food secure` = "", `Food insecure` = "",
+      `Level and variable` = title, `Food secure` = "", `Food insecure` = "",
       `PPC`          = "", `p (unadj.)` = fmt_pval3(p_un),
       `PPC adj. IH`  = "", `p (IH)`     = fmt_pval3(p_ph),
       `PPC net-of` = "", `p (net-of)`    = fmt_pval3(p_sem),
@@ -1782,7 +1839,7 @@ build_mode_set <- function(mode, use_imputation = TRUE) {
     rbindlist(rows, fill = TRUE)
   }
 
-  # ---- Table 4: collinearity (single column, Full specification) -----------
+  # ---- Collinearity table (C.1): net-of specification ----------------------
   build_vif <- function() {
     FULL <- c(PH, CANDIDATES, ALWAYS_FOOD_ENV)
     x    <- vif_spec(FULL, dlist = dlist)
@@ -1824,13 +1881,14 @@ for (cb in combos) {
   lund_lbl[[key]] <- list(
     set  = sprintf("%s - %s (n = %d)", mode_title[[cb$mode]], tag_lbl(cb$imp), s$n),
     caps = c(
-      sprintf("Table 2. FI prevalence (Rasch moderate+severe) by individual/household correlate - %s, %s; unit: adults. PPC = percentage-point change [95%% CI] (Gaussian identity-link survey GLM, coef x100); IH = individual+household adjustment%s; net-of = IH + all motives + all social and provisioning items (adjusted association net of the other domains; not interpreted as mediation). Header rows: joint Wald p; level rows: pooled coefficient p; bold if p<.05.",
+      sprintf("Table 2. FI prevalence (Rasch moderate+severe) by individual and household characteristics - %s, %s; unit: adults. PPC = percentage-point change [95%% CI] (Gaussian identity-link survey GLM, coef x100); IH = adjusted for individual and household characteristics%s; net-of = IH + all other SEM levels (motives, social and provisioning environments; conditional association, not interpreted as mediation). Variable rows: joint Wald p; category rows: pooled coefficient p; bold if p<.05.",
               mode_title[[cb$mode]], tag_lbl(cb$imp),
               if (cb$mode == "gesamt") " incl. survey method" else ""),
-      sprintf("Table 3. Motives, social and provisioning environments by household FI status - %s, %s; unit: adults. Food secure/insecure = weighted prevalence within FI group. PPC = percentage-point difference [95%% CI] (item regressed on FI status, coef x100); IH adjusts for individual/household factors; net-of = IH + all motives + all other social and provisioning items (outcome item excluded). Block subheadings: joint Wald test (D2) of the block's items as predictors of FI status under the same adjustment (direction differs from the item rows); bold if p<.05.",
+      sprintf("Table 3. Motives, social and provisioning environments by household FI status - %s, %s; unit: adults. Food secure/insecure = weighted prevalence within FI group. PPC = percentage-point difference [95%% CI] (item regressed on FI status, coef x100); IH adjusts for individual and household characteristics; net-of = IH + all other SEM levels (outcome item excluded). Block subheadings: joint Wald test (D2) of the block's items as predictors of FI status under the same adjustment (direction differs from the item rows); bold if p<.05.",
               mode_title[[cb$mode]], tag_lbl(cb$imp)),
-      sprintf("Table 4. Collinearity diagnostics - %s, %s. Adjusted GVIF^(1/2df) (= sqrt(VIF) for single-df terms), averaged across datasets; ~2.24 = VIF 5, ~3.16 = VIF 10. Full specification (IH + all motives + provisioning/social).",
-              mode_title[[cb$mode]], tag_lbl(cb$imp))))
+      sprintf("Collinearity diagnostics - %s, %s. Adjusted GVIF^(1/2df) (= sqrt(VIF) for single-df terms)%s; ~2.24 = VIF 5, ~3.16 = VIF 10. Net-of specification (IH + all other SEM levels).",
+              mode_title[[cb$mode]], tag_lbl(cb$imp),
+              if (cb$imp) ", averaged across the imputed datasets" else "")))
 }
 
 # ---- Manuscript Tables 2 & 3 (gesamt, imputed; N (NA) stripped) -------------
@@ -1838,6 +1896,19 @@ drop_na_col <- function(tbl) {
   tbl <- copy(as.data.table(tbl))
   if ("N (NA)" %in% names(tbl)) tbl[, "N (NA)" := NULL]
   tbl[]
+}
+# RV1: manuscript tables without p-value columns for the levels: the joint p-value of a factor (Table 2)
+# or block (Table 3) is written into the estimate column of its header row; levels show PPC [95% CI],
+# bold if the CI excludes zero (make_flextable). The appendix tables (C.1) keep all p-values.
+compact_ppc <- function(tbl) {
+  tbl <- copy(as.data.table(tbl))
+  pcols <- grep("^p \\(", names(tbl), value = TRUE)
+  for (pc in pcols) {
+    ec <- names(tbl)[match(pc, names(tbl)) - 1]   # estimate column left of its p column
+    tbl[get(ec) == "" & get(pc) != "",
+        (ec) := fifelse(startsWith(get(pc), "<"), paste0("p < ", substring(get(pc), 2)), paste0("p = ", get(pc)))]
+  }
+  tbl[, (pcols) := NULL][]
 }
 ms <- lund_out[["gesamt"]]   # gesamt, imputed = the manuscript set
 # RV1: survey method is adjusted for but not shown as a factor row (see appendix)
@@ -1852,13 +1923,13 @@ saveRDS(lund_out, file.path(DIR_APP, "lund_out.rds"))   # RV1: tables as R objec
 ## Table 2
 
 ```{r table-2}
-make_flextable(drop_na_col(strip_internal(ms_t2)))
+make_flextable(compact_ppc(drop_na_col(strip_internal(ms_t2))))
 ```
 
 ## Table 3
 
 ```{r table-3}
-make_flextable(drop_na_col(ms_t3))
+make_flextable(compact_ppc(drop_na_col(ms_t3)))
 ```
 
 # Results 4.2: food-insecure households
@@ -2704,6 +2775,16 @@ for (m in names(rasch_tabs)) {
 }
 ```
 
+#### FAO validation report (all samples)
+
+```{r rv1-fies-report}
+# RV1: FAO validation report for the three samples, as exported to appendix B.1
+fies_merged <- fies_report_merge(fies_reports)
+kable(fies_merged$indicators, caption = "FIES validation report (FAO reporting template) by sample")
+kable(fies_merged$items, caption = "Item parameters and fit statistics by sample (affirmative responses relative to the validation sample)")
+kable(fies_merged$probabilities, caption = "Respondent-level measure of food insecurity at two levels of severity: probabilities and raw-score distribution, n (% of complete cases), by sample")
+```
+
 ### B.2 Missing FIES items and the 180 exclusions
 
 *Reviewer 2, major 2 and 3: exclusion rule, missing FIES responses by mode, excluded vs retained respondents.*
@@ -2801,7 +2882,7 @@ sens <- sens[, .(`prevalence %` = round(mean(prevalence), 1)), by = variant]
 # samples are raked to the full-sample margins, i.e. to a common composition.
 sep_cal <- rbindlist(lapply(c("online", "telefon"), function(m) {
   dl <- lapply(mode_res[[m]]$imp$raked, prep, mode = m)
-  data.table(variant = paste0(m, " only, mode-specific calibration"),
+  data.table(variant = paste0(c(online = "online", telefon = "phone")[[m]], " only, mode-specific calibration"),
              `prevalence %` = round(mean(sapply(dl, prev_w, w = "ctrl_weight_raked")), 1))
 }))
 sens <- rbind(sens, sep_cal)
@@ -2814,7 +2895,9 @@ prev_ci <- rbindlist(lapply(names(w_units), function(u) {
   cbind(unit = u, rbind(cbind(level = "pooled", prev_total(des)),
                         prev_by_level("ctrl_method", des), use.names = TRUE))
 }))
-kable(prev_ci, digits = 1, caption = "Pooled and mode-specific prevalence with 95% CI by unit (pooled calibration)")
+prev_ci_tab <- prev_ci[, .(Unit = unit, Sample = level, `Prevalence %` = round(prev, 1),
+                           `95% CI` = sprintf("%.1f-%.1f", lo, hi))]
+kable(prev_ci_tab, caption = "Pooled and mode-specific prevalence with 95% CI by unit (pooled calibration)")
 main_ci <- prev_ci[unit == "adults" & level == "pooled"]   # main estimate (text in B.4)
 mode_ci <- prev_ci[unit == "adults" & level != "pooled"]
 ```
@@ -2843,14 +2926,14 @@ Pooled prevalence (unit: adults): **`r pooled_txt`**; by mode: **`r mode_txt`**.
 grad_tab <- function(m) {
   x <- as.data.table(lund_out[[m]]$t2)
   x[!`PPC adj. IH` %in% c("", "(ref)"),
-    .(.var, level = trimws(`Factor & dimension`), prev = `Prevalence % [CI 95%]`, ppc = `PPC adj. IH`)]
+    .(.var, level = trimws(`Variable and category`), prev = `Prevalence % [CI 95%]`, ppc = `PPC adj. IH`)]
 }
 num1 <- function(x) suppressWarnings(as.numeric(sub(" .*", "", x)))
 grad <- merge(grad_tab("online"), grad_tab("telefon"), by = c(".var", "level"),
               suffixes = c(" online", " phone"), sort = FALSE)
-grad[, factor := vapply(.var, lbl, character(1))]
+grad[, variable := vapply(.var, lbl, character(1))]
 grad[, `same sign` := sign(num1(`ppc online`)) == sign(num1(`ppc phone`))]
-grad <- grad[, .(factor, level, `prev online`, `ppc online`, `prev phone`, `ppc phone`, `same sign`)]
+grad <- grad[, .(variable, category = level, `prev online`, `ppc online`, `prev phone`, `ppc phone`, `same sign`)]
 kable(grad, caption = "IH-adjusted gradients estimated separately by survey mode")
 n_same <- grad[, sum(`same sign`, na.rm = TRUE)]
 ```
@@ -2869,9 +2952,9 @@ for (k in names(lund_out)) {
   cc <- grepl("_completecase$", k)
   cat("\n\n####", mode_title[[sub("_completecase$", "", k)]], "-",
       if (cc) "complete-case" else "imputed", "\n\n")
-  kable_asis(strip_internal(s$t2), caption = sprintf("Table 2 (n = %d): FI prevalence by individual and household factors", s$n))
+  kable_asis(strip_internal(s$t2), caption = sprintf("Table 2 (n = %d): FI prevalence by individual and household characteristics", s$n))
   kable_asis(s$t3, caption = "Table 3: motives, social and provisioning environments by FI status")
-  kable_asis(s$vif, caption = "Collinearity diagnostics (adjusted GVIF, full specification)")
+  kable_asis(s$vif, caption = "Collinearity diagnostics (adjusted GVIF, net-of specification)")
 }
 ```
 
@@ -3176,7 +3259,7 @@ with a table of contents, which Word fills when the fields are updated (it asks 
 
 ```{r word-export}
 # One writer for both files. Item: headings h1, h2 (h3 optional), caption, and a table (x) or an
-# image (img, width and height in inches). Each new h2 starts on a new page.
+# image (img, width and height in inches). Each table and figure starts on a new page.
 write_word <- function(items, path) {
   doc  <- new_landscape_doc() |> body_add_toc(level = 2)
   prev <- list()
@@ -3184,7 +3267,7 @@ write_word <- function(items, path) {
     new_h1 <- !identical(it$h1, prev$h1)
     new_h2 <- new_h1 || !identical(it$h2, prev$h2)
     new_h3 <- !is.null(it$h3) && (new_h2 || !identical(it$h3, prev$h3))
-    if (new_h2) doc <- body_add_break(doc)
+    doc <- body_add_break(doc)
     if (new_h1) doc <- body_add_par(doc, it$h1, style = "heading 1")
     if (new_h2) doc <- body_add_par(doc, it$h2, style = "heading 2")
     if (new_h3) doc <- body_add_par(doc, it$h3, style = "heading 3")
@@ -3199,10 +3282,10 @@ write_word <- function(items, path) {
 
 # ---- Manuscript: Tables 2 and 3, Figures 1-5 ---------------------------------------
 ms_items <- c(
-  list(list(h1 = "Tables", x = drop_na_col(strip_internal(ms_t2)),
-            h2 = "Table 2: Prevalence (Rasch probability) of FI in total and with respect to individual/household factors."),
-       list(h1 = "Tables", x = drop_na_col(ms_t3),
-            h2 = "Table 3: Prevalence of motives, social and food provisioning environments among individuals in food-secure and food-insecure households.")),
+  list(list(h1 = "Tables", x = compact_ppc(drop_na_col(strip_internal(ms_t2))),
+            h2 = "Table 2: Prevalence (Rasch probability) of FI among adults, in total and for categories on the IH level."),
+       list(h1 = "Tables", x = compact_ppc(drop_na_col(ms_t3)),
+            h2 = "Table 3: Prevalence of motives, social food environments and food provisioning environments among adults living in food-secure and food-insecure households.")),
   lapply(names(figs), function(k)
     c(list(h1 = "Figures", h2 = if (is.null(figs[[k]]$caption)) k else figs[[k]]$caption),
       figs[[k]][c("img", "width", "height")])))
@@ -3228,47 +3311,40 @@ app_item <- function(sec, caption, x = NULL, img = NULL, width = NULL, height = 
   list(h1 = app_titles[[substr(sec, 1, 1)]], h2 = app_titles[[sec]], h3 = h3, caption = caption,
        x = x, img = img, width = width, height = height)
 
-# B.1: FAO validation report per sample
-b1_items <- unlist(lapply(names(fies_reports), function(m) {
-  smp <- mode_title[[tolower(m)]]; r <- fies_reports[[m]]
-  list(app_item("B.1", "FIES validity indicators (FAO reporting template)", r$indicators, h3 = smp),
-       app_item("B.1", "FIES items: Rasch parameters, fit, affirmative and missing responses (shares relative to the validation sample)",
-                r$items, h3 = smp),
-       app_item("B.1", "Raw-score distribution and probabilities of food insecurity", r$probabilities, h3 = smp))
-}), recursive = FALSE)
+# B.1: FAO validation report, the three samples in one table each (RV1)
+b1_items <- list(
+  app_item("B.1", "FIES validation report (FAO reporting template) by sample", fies_merged$indicators),
+  app_item("B.1", "Item parameters and fit statistics by sample (affirmative responses relative to the validation sample)",
+           fies_merged$items),
+  app_item("B.1", "Respondent-level measure of food insecurity at two levels of severity: probabilities and raw-score distribution, n (% of complete cases), by sample",
+           fies_merged$probabilities))
 
 # C.1: Tables 2, 3 and 4 for all six sample x version sets
 c1_items <- unlist(lapply(names(lund_out), function(k) {
-  s <- lund_out[[k]]
+  s    <- lund_out[[k]]
+  keep <- if (k == "gesamt") 1:3 else 1:2   # collinearity table for the full sample (imputed) only
   Map(function(cap, x) app_item("C.1", cap, x, h3 = lund_lbl[[k]]$set),
-      lund_lbl[[k]]$caps, list(strip_internal(s$t2), s$t3, s$vif))
+      lund_lbl[[k]]$caps[keep], list(strip_internal(s$t2), s$t3, s$vif)[keep])
 }), recursive = FALSE)
 
-# D.3: trace plots (2000 x 2400 px) and R-hat
-trace_files <- list.files(DIR_APP, "^imputation_traceplots_.*[.]png$", full.names = TRUE)
-d3_items <- c(
-  lapply(seq_along(trace_files), function(i) app_item("D.3",
-    sprintf("Trace plots of the chain means and standard deviations, full sample (%d of %d)", i, length(trace_files)),
-    img = trace_files[i], width = 5.8, height = 7)),
-  list(app_item("D.3", "R-hat of the imputation chains per imputed variable and sample; dashed line: 1.1",
-                img = file.path(DIR_APP, "imputation_rhat.png"), width = 8, height = 6),
-       app_item("D.3", "Imputation: convergence (R-hat)", rhat)))
+# D.3: R-hat figure (trace plots and the R-hat table are in the html only)
+d3_items <- list(app_item("D.3", "R-hat of the imputation chains per imputed variable and sample; dashed line: 1.1",
+                          img = file.path(DIR_APP, "imputation_rhat.png"), width = 8, height = 6))
 
 app_items <- c(
   list(app_item("A.1", "Raking targets (weighted margins of the full sample, n = 2004)", rake_targets),
        app_item("A.1", "Weights by survey mode: effective sample sizes and weighted mode shares", w_diag),
        app_item("A.1", "Sample composition by survey mode (%; unweighted, base weight, raked weight)", comp_by_mode),
-       app_item("A.2", "Variable overview (full analytic sample, unweighted, before imputation). Numeric/binary variables: mean/median/SD/min/max; binary indicators are coded 0/1, so the mean is the prevalence. Factors: N, NA and level counts.",
+       app_item("A.2", "Variable overview (full analytic sample, unweighted, before imputation). Numeric/binary variables: mean/median/SD/min/max; binary indicators are coded 0/1, so the mean is the prevalence. Categorical variables: N, NA and category counts.",
                 overview_table),
        app_item("A.3", "FI-specific module: eligible and missed respondents by survey mode", module_cov),
        app_item("A.3", "FI-specific module: characteristics and Table 3 items by survey mode; moderate/severe phone respondents without the module",
-                module_compare),
-       app_item("B.1", "Rasch validation by sample", rasch_summary)),
+                module_compare)),
   b1_items,
   list(app_item("B.2", "Excluded respondents by survey mode (incomplete FIES or missing household size)", fies_missing_by_mode),
        app_item("B.2", "Missing FIES responses by item and survey mode", fies_item_missing),
        app_item("B.2", "Excluded vs retained respondents (base-weighted %, design-based chi-square)", excl_compare),
-       app_item("B.3", "Pooled and mode-specific prevalence with 95% CI by unit: adults, households, total population (pooled calibration)", prev_ci),
+       app_item("B.3", "Pooled and mode-specific prevalence with 95% CI by unit: adults, households, total population (pooled calibration)", prev_ci_tab),
        app_item("B.3", "Sensitivity of the pooled prevalence (moderate+severe, %)", sens),
        app_item("B.4", "Mode difference (online vs phone), PPC [95% CI] (Table 2 specification)", strip_internal(mode_rows)),
        app_item("B.4", "IH-adjusted gradients estimated separately by survey mode", grad)),
